@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>c7020 精确 Ragdoll / 骨骼 / 胶囊线框（精确相对位置与大小）</title>
+<style>
+  :root {
+    --bg0:#0d1117; --bg1:#1a2430; --bg2:#10161d; --panel:rgba(10,14,20,.92);
+    --text:#ecf1f7; --muted:#9aa8b8; --line:#ff9a4d; --lineDim:rgba(255,154,77,.20);
+    --lineSel:#fff0de; --lineSel2:#ffd39e; --ok:#88d28a; --bad:#ff8a8a; --accent:#7bc0ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg0);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  canvas {
+    position:fixed; inset:0; width:100%; height:100%; display:block;
+    background:
+      radial-gradient(circle at 14% 78%, rgba(0,160,255,.12), transparent 15%),
+      radial-gradient(circle at 84% 76%, rgba(255,136,0,.15), transparent 18%),
+      linear-gradient(180deg,#2a3642 0%,#1d2732 40%,#131a22 70%,#0c1117 100%);
+  }
+  .panel {
+    position:fixed; top:14px; left:14px; width:440px; max-height:calc(100% - 28px); overflow:auto;
+    padding:14px; border-radius:16px; background:var(--panel);
+    border:1px solid rgba(255,255,255,.08); backdrop-filter:blur(8px); box-shadow:0 12px 40px rgba(0,0,0,.35);
+  }
+  .stats {
+    position:fixed; top:14px; right:14px; width:340px; padding:12px 14px; border-radius:16px;
+    background:var(--panel); border:1px solid rgba(255,255,255,.08); backdrop-filter:blur(8px);
+  }
+  .hint {
+    position:fixed; right:14px; bottom:14px; max-width:420px; padding:10px 12px; border-radius:14px;
+    background:var(--panel); border:1px solid rgba(255,255,255,.08); backdrop-filter:blur(8px);
+    color:var(--muted); font-size:12px; line-height:1.6;
+  }
+  h1{margin:0 0 6px;font-size:18px} h2{margin:0 0 8px;font-size:15px}
+  .sub{color:var(--muted);font-size:12px;line-height:1.55;margin-bottom:12px}
+  .ok{color:var(--ok);font-weight:700} .bad{color:var(--bad);font-weight:700}
+  .blk{margin-bottom:10px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .rowbtns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .rowbtns2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+  select,input[type=text],input[type=range],textarea,button {
+    width:100%; padding:9px 10px; border-radius:10px; border:1px solid rgba(255,255,255,.10);
+    background:rgba(255,255,255,.05); color:var(--text);
+  }
+  textarea{min-height:116px; resize:vertical; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; line-height:1.45}
+  select[size]{height:260px;padding:4px} button{cursor:pointer;font-weight:600}
+  button:hover{background:rgba(255,255,255,.09)} .small{font-size:12px;color:var(--muted);line-height:1.55}
+  .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .checks label{display:flex;align-items:center;gap:8px;margin:0;padding:8px 10px;border-radius:10px;color:var(--text);
+    background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.06);}
+  .divider{height:1px;background:rgba(255,255,255,.08);margin:12px 0}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .kbd{display:inline-block;min-width:24px;padding:2px 6px;margin:0 2px;border-radius:7px;border:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.06);color:#fff;font-size:11px;text-align:center}
+  .statline{font-size:12px;color:var(--muted);margin:4px 0;line-height:1.45}
+  .groupBox{border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.03);margin-bottom:8px;overflow:hidden}
+  .groupBox summary{cursor:pointer;list-style:none;padding:10px 12px;font-size:13px;color:var(--text);background:rgba(255,255,255,.04)}
+  .groupBox summary::-webkit-details-marker{display:none}
+  .groupBody{padding:10px 12px} .groupTerms,.groupHits{font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+  .groupTerms{color:var(--muted)} .groupHits{color:var(--text);margin-top:8px}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(123,192,255,.15);border:1px solid rgba(123,192,255,.18);color:#d5ecff;font-size:11px;margin:2px 6px 2px 0}
+  .selInfo{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div class="panel">
+  <h1>c7020 精确 Ragdoll / 骨骼 / 胶囊线框（精确相对位置与大小）</h1>
+  <div class="sub">
+    这次不是沿用旧网页的固定数量。当前文件实际识别到
+    <span class="ok">2 套 skeleton</span>、<span class="ok">21 根 ragdoll body</span>、<span class="ok">21 个 hknpCapsuleShape</span>。<br>
+    精确显示源使用 <b>HKX 里的 bodyCinfos.position / orientation + hknpCapsuleShape.vertices / convexRadius</b>；<br>
+    其中 <b>相对位置</b> 以 body 世界位姿为准，<b>相对大小</b> 以 capsule 主轴长度 + convexRadius 为准；<b>Nodes.json</b> 只用于核对主骨名、节点索引与层级。
+  </div>
+
+  <div class="grid2 blk">
+    <div>
+      <label>视角预设</label>
+      <select id="preset">
+        <option value="game1">近似游戏视角 1</option>
+        <option value="game2">近似游戏视角 2</option>
+        <option value="front">正面</option>
+        <option value="side">侧面</option>
+        <option value="top">俯视</option>
+      </select>
+    </div>
+    <div>
+      <label>平行缩放</label>
+      <input id="zoom" type="range" min="20" max="320" step="1" value="90">
+    </div>
+  </div>
+
+  <div class="grid3 blk">
+    <div><label>环向分段</label><input id="segments" type="range" min="6" max="32" step="1" value="16"></div>
+    <div><label>半圆分段</label><input id="capSteps" type="range" min="3" max="16" step="1" value="8"></div>
+    <div><label>拾取阈值</label><input id="pickRadius" type="range" min="0" max="35" step="1" value="12"></div>
+  </div>
+
+  <div class="grid3 blk">
+    <div><label>模型 X</label><input id="modelX" type="range" min="-250" max="250" step="1" value="0"></div>
+    <div><label>模型 Y</label><input id="modelY" type="range" min="-250" max="250" step="1" value="0"></div>
+    <div><label>模型 Z</label><input id="modelZ" type="range" min="-250" max="250" step="1" value="0"></div>
+  </div>
+
+  <div class="checks blk">
+    <label><input id="showCapsules" type="checkbox" checked>显示胶囊</label>
+    <label><input id="showLinks" type="checkbox" checked>父子连线</label>
+    <label><input id="showCenters" type="checkbox" checked>显示关节点</label>
+    <label><input id="showGround" type="checkbox" checked>显示地面</label>
+    <label><input id="showNames" type="checkbox">显示名称</label>
+    <label><input id="isolateSelected" type="checkbox">仅显示选中</label>
+    <label><input id="dimOthers" type="checkbox" checked>弱化未选中</label>
+  </div>
+
+  <div class="rowbtns2 blk">
+    <button id="fitBtn">适配当前视图</button>
+    <button id="resetBtn">重置初始值</button>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="blk">
+    <label>筛选 body / 主骨名 / Ragdoll 名</label>
+    <input id="filterInput" type="text" placeholder="输入关键字，例如 Spine / Hand / L_Forearm">
+  </div>
+
+  <div class="blk">
+    <label>批量搜索并自动选中（完全匹配）</label>
+    <input id="multiSearchInput" type="text" placeholder="输入多个完整名字，用逗号 / 空格 / 换行分隔，例如 L_Hand, Ragdoll_L_Hand">
+    <div class="rowbtns2" style="margin-top:8px;">
+      <button id="multiSearchBtn">搜索并选中</button>
+      <button id="clearSearchBtn">清空搜索框</button>
+    </div>
+    <div class="small" style="margin-top:6px;">
+      匹配字段包含 <span class="mono">body 名</span>、<span class="mono">主骨名</span>、<span class="mono">去掉 Ragdoll_ 前缀后的 body 名</span>；
+      全部为<b>精确匹配</b>，不做模糊包含。
+    </div>
+  </div>
+
+  <div class="blk">
+    <label>Group 定义（你这条消息里没有真正贴出新的 group，所以先预填 HKXPWV 自动组；可直接改成你自己的 JSON）</label>
+    <textarea id="groupJson"></textarea>
+    <div class="rowbtns2" style="margin-top:8px;">
+      <button id="applyGroupsBtn">应用 groups</button>
+      <button id="resetGroupsBtn">恢复自动 groups</button>
+    </div>
+    <div class="small" style="margin-top:6px;">
+      JSON 结构示例：<span class="mono">[{"name":"左臂","terms":["L_UpperArm","L_Forearm","L_Hand"]}]</span>
+    </div>
+  </div>
+
+  <div class="blk">
+    <label>分组面板</label>
+    <div id="groupPanel"></div>
+  </div>
+
+  <div class="blk">
+    <label>Ragdoll / Body 列表（可多选）</label>
+    <select id="boneList" size="14" multiple></select>
+    <div class="small" style="margin-top:6px;">支持 <span class="kbd">Ctrl</span>/<span class="kbd">Shift</span> 多选；最后一次选中的项会作为主选中。</div>
+  </div>
+
+  <div class="rowbtns blk">
+    <button id="prevBtn">上一根</button>
+    <button id="nextBtn">下一根</button>
+    <button id="clearBtn">清除选中</button>
+  </div>
+
+  <div class="rowbtns2 blk">
+    <button id="centerSelBtn">居中选中</button>
+    <button id="fitSelBtn">适配选中</button>
+  </div>
+
+  <div class="selInfo small">
+    <div id="selInfo">当前未选中。</div>
+  </div>
+</div>
+
+<div class="stats">
+  <h2>本次文件分析</h2>
+  <div id="stat1" class="statline"></div>
+  <div id="stat2" class="statline"></div>
+  <div id="stat3" class="statline"></div>
+  <div id="stat4" class="statline"></div>
+  <div id="stat5" class="statline"></div>
+  <div id="stat6" class="statline mono"></div>
+  <div id="stat7" class="statline mono"></div>
+</div>
+
+<div class="hint">
+  左键拖动旋转；右键拖动平移；滚轮做平行缩放。<br>
+  <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> 平移模型，
+  <span class="kbd">Q</span><span class="kbd">E</span> 上下移动模型。<br>
+  点击胶囊可选中；“仅显示选中 / 弱化未选中 / 适配选中 / 居中选中”均可联动左侧列表。
+</div>
+
+<script>
+/* =========================
+   数据区：全部来自当前上传的新文件
+   - BODIES: 由 c7020.hkx.xml 解析
+   - AUTO_GROUPS: 由 c7020.hkxpwv 自动组装
+   - ANALYSIS: 简要分析结果
+   ========================= */
+const BODIES = [{"index":0,"name":"Ragdoll_Pelvis","ragBone":"Ragdoll_Pelvis","masterBone":"Pelvis","nodeIndex":2,"parent":-1,"attachedBody":-1,"shapeId":"type7","shapeType":"hknpCapsuleShape","position":[0.0,3.588803,1.6993663],"orientation":[0.64085555,0.64085716,-0.29883558,0.2988369],"aLocal":[0.041150887,-0.12076211,0.12929983],"bLocal":[0.041149277,0.11709046,0.12930144],"aWorld":[-0.12076180829177197,3.51620451220395,1.5847304940484357],"bWorld":[0.11709074557859236,3.516202938590247,1.584730866031272],"center":[-0.0018355313565898007,3.516203725397099,1.5847306800398537],"radius":1.1877371,"axisLength":0.23785255387586066,"weakGroup":5},{"index":1,"name":"Ragdoll_L_Thigh","ragBone":"Ragdoll_L_Thigh","masterBone":"L_Thigh","nodeIndex":3,"parent":0,"attachedBody":-1,"shapeId":"type10","shapeType":"hknpCapsuleShape","position":[0.81473505,3.588804,1.699367],"orientation":[0.77359575,-0.55125254,-0.1799995,-0.25548086],"aLocal":[-0.1060673,-0.0167873,0.000951495],"bLocal":[1.7838043,-0.0167873,0.000951495],"aWorld":[0.7958689718307486,3.67447094396135,1.7613205110367143],"bWorld":[1.4146916171265742,2.2364291088083514,0.7026850417896326],"center":[1.1052802944786615,2.9554500263848507,1.2320027764131734],"radius":0.26032624,"axisLength":1.8898716471573183,"weakGroup":7},{"index":2,"name":"Ragdoll_R_Thigh","ragBone":"Ragdoll_R_Thigh","masterBone":"R_Thigh","nodeIndex":13,"parent":0,"attachedBody":-1,"shapeId":"type13","shapeType":"hknpCapsuleShape","position":[-0.8147349,3.5888023,1.6993654],"orientation":[-0.55125356,0.7735949,0.25548074,0.17999993],"aLocal":[-0.11017984,0.016787274,0.00095126545],"bLocal":[1.7879169,0.016787274,0.00095126545],"aWorld":[-0.794522488602248,3.6775984308525715,1.7636228401676963],"bWorld":[-1.4160333028399865,2.2332970373136383,0.7003785346602247],"center":[-1.1052778957211173,2.955447734083105,1.2320006874139606],"radius":0.25625467,"axisLength":1.8980965888982118,"weakGroup":6},{"index":3,"name":"Ragdoll_Spine","ragBone":"Ragdoll_Spine","masterBone":"Spine","nodeIndex":25,"parent":0,"attachedBody":-1,"shapeId":"type16","shapeType":"hknpCapsuleShape","position":[4.3702748e-08,4.0601406,1.13761],"orientation":[0.557035,0.5570336,-0.4355603,0.43556014],"aLocal":[0.38598025,7.337567e-06,-0.07977259],"bLocal":[0.38598025,3.967016e-06,-0.036336422],"aWorld":[8.10535385034236e-06,4.230637691689601,0.7822578945232661],"bWorld":[4.67408748580264e-06,4.188483414967797,0.7717833127532682],"center":[6.389720668072499e-06,4.209560553328699,0.7770206036382672],"radius":0.6901438,"axisLength":0.04343615914153138,"weakGroup":2},{"index":4,"name":"Ragdoll_L_Calf","ragBone":"Ragdoll_L_Calf","masterBone":"L_Calf","nodeIndex":7,"parent":1,"attachedBody":-1,"shapeId":"type19","shapeType":"hknpCapsuleShape","position":[1.403959,2.219545,0.69136655],"orientation":[0.7146241,-0.5892469,0.3466449,0.14811361],"aLocal":[-0.15145475,0.025791736,-0.026727645],"bLocal":[1.939573,0.025795998,-0.026726717],"aWorld":[1.3611300769802428,2.341371981661367,0.6039480855308171],"bWorld":[1.4975675985907477,0.7950669456482746,2.004919639483331],"center":[1.4293488377854953,1.5682194636548208,1.304433862507074],"radius":0.2065773,"axisLength":2.0910274404432836,"weakGroup":7},{"index":5,"name":"Ragdoll_R_Calf","ragBone":"Ragdoll_R_Calf","masterBone":"R_Calf","nodeIndex":17,"parent":2,"attachedBody":-1,"shapeId":"type22","shapeType":"hknpCapsuleShape","position":[-1.4039545,2.2195423,0.6913638],"orientation":[-0.58924776,0.7146237,-0.14811458,-0.34664395],"aLocal":[-0.14833683,-0.025793491,-0.026726805],"bLocal":[1.9364548,-0.025793491,-0.026726805],"aWorld":[-1.361327817866769,2.3390627501986696,0.6060334770663602],"bWorld":[-1.4973603108211617,0.7973702165713787,2.002827885569099],"center":[-1.4293440643439652,1.568216483385024,1.3044306813177295],"radius":0.20966421,"axisLength":2.084791434893677,"weakGroup":6},{"index":6,"name":"Ragdoll_Spine1","ragBone":"Ragdoll_Spine1","masterBone":"Spine1","nodeIndex":26,"parent":3,"attachedBody":-1,"shapeId":"type25","shapeType":"hknpCapsuleShape","position":[1.213358e-06,4.278562,0.2620567],"orientation":[0.49428105,0.49427903,-0.505655,0.5056553],"aLocal":[0.46595547,0.28613955,-0.07177289],"bLocal":[0.4659523,-0.28597015,-0.07177602],"aWorld":[0.28614200056202727,4.339715976889253,-0.2054101731683351],"bWorld":[-0.2859675720464136,4.339720019667162,-0.2054084135955806],"center":[8.721425780683356e-05,4.339717998278207,-0.20540929338195785],"radius":0.70079505,"axisLength":0.5721095726254307,"weakGroup":2},{"index":7,"name":"Ragdoll_L_Foot","ragBone":"Ragdoll_L_Foot","masterBone":"L_Foot","nodeIndex":10,"parent":4,"attachedBody":-1,"shapeId":"type28","shapeType":"hknpCapsuleShape","position":[1.5285844,0.80714023,1.9710263],"orientation":[-0.58954006,0.6802123,-0.39043963,-0.19315955],"aLocal":[0.06487816,0.001775725,0.65002334],"bLocal":[0.19340846,0.001777288,-0.011212379],"aWorld":[1.6403852985197505,0.2715802016496828,1.6140688098497664],"bWorld":[1.4801405880404703,0.6897037078079993,2.1173053695491473],"center":[1.5602629432801103,0.480641954728841,1.8656870896994568],"radius":0.34651867,"axisLength":0.6736116601253133,"weakGroup":7},{"index":8,"name":"Ragdoll_R_Foot","ragBone":"Ragdoll_R_Foot","masterBone":"R_Foot","nodeIndex":20,"parent":5,"attachedBody":-1,"shapeId":"type31","shapeType":"hknpCapsuleShape","position":[-1.5285797,0.8071368,1.9710225],"orientation":[0.680213,-0.5895395,0.19316058,0.3904388],"aLocal":[0.062195778,0.0017772978,0.65015286],"bLocal":[0.19072562,0.0017760636,-0.011083543],"aWorld":[-1.644407332000567,0.27322497420331127,1.6131225766944493],"bWorld":[-1.4841648720802902,0.6913496265016532,2.1163597484263335],"center":[-1.5642861020404286,0.48228730035248224,1.8647411625603914],"radius":0.34651855,"axisLength":0.6736122934103985,"weakGroup":6},{"index":9,"name":"Ragdoll_Spine2","ragBone":"Ragdoll_Spine2","masterBone":"Spine2","nodeIndex":27,"parent":6,"attachedBody":-1,"shapeId":"type34","shapeType":"hknpCapsuleShape","position":[3.3748204e-06,4.255267,-0.82698524],"orientation":[0.45783585,0.45783356,-0.5388754,0.5388767],"aLocal":[0.806124,0.17216115,-0.09496823],"bLocal":[0.80611825,-0.17193548,-0.09497407],"aWorld":[0.17216744773119716,4.21875868461218,-1.6378619458491959],"bWorld":[-0.17192919216670768,4.2187656261236235,-1.6378584736777084],"center":[0.00011912778224473786,4.218762155367902,-1.6378602097634523],"radius":1.1450725,"axisLength":0.3440966399854392,"weakGroup":2},{"index":10,"name":"Ragdoll_L_Clavicle","ragBone":"Ragdoll_L_Clavicle","masterBone":"L_Clavicle","nodeIndex":28,"parent":9,"attachedBody":-1,"shapeId":"type37","shapeType":"hknpCapsuleShape","position":[0.19841792,4.1947007,-2.4110305],"orientation":[-0.7262496,-0.196994,0.2217464,0.6201478],"aLocal":[0.55328673,0.2512745,2.8049487e-07],"bLocal":[0.5897388,0.25127628,-1.949425e-06],"aWorld":[0.6571400444284796,4.466685663986707,-2.702343493713311],"bWorld":[0.6871794293946881,4.487139192791486,-2.705179312528733],"center":[0.6721597369115839,4.476912428389097,-2.703761403121022],"radius":0.70260537,"axisLength":0.036452069324935124,"weakGroup":2},{"index":11,"name":"Ragdoll_Neck1","ragBone":"Ragdoll_Neck1","masterBone":"Neck1","nodeIndex":74,"parent":9,"attachedBody":-1,"shapeId":"type40","shapeType":"hknpCapsuleShape","position":[7.67052e-06,3.8284535,-2.6307817],"orientation":[0.33013877,0.33013618,-0.6253064,0.6253081],"aLocal":[0.17224553,0.0027995117,0.06437836],"bLocal":[0.43938687,0.002798903,0.06437633],"aWorld":[0.0028077374520760453,3.6781402887185637,-2.736701558975233],"bWorld":[0.0028082020096648038,3.527464416021739,-2.957294512259696],"center":[0.0028079697308704245,3.6028023523701513,-2.8469980356174647],"radius":0.42105916,"axisLength":0.267141291551731,"weakGroup":1},{"index":12,"name":"Ragdoll_R_Clavicle","ragBone":"Ragdoll_R_Clavicle","masterBone":"R_Clavicle","nodeIndex":55,"parent":9,"attachedBody":-1,"shapeId":"type43","shapeType":"hknpCapsuleShape","position":[-0.19926557,4.19294,-2.4255176],"orientation":[0.01642754,0.76137894,0.6459628,0.052577727],"aLocal":[0.4905234,-0.25127506,-0.089553416],"bLocal":[0.4905234,-0.25127506,0.08955246],"aWorld":[-0.6851002904219233,4.109154614453905,-2.6876567263831728],"bWorld":[-0.6669593175772983,4.285021808175323,-2.71630211577095],"center":[-0.6760298039996109,4.197088211314614,-2.7019794210770613],"radius":0.6185242,"axisLength":0.17910589899937268,"weakGroup":2},{"index":13,"name":"Ragdoll_L_UpperArm","ragBone":"Ragdoll_L_UpperArm","masterBone":"L_UpperArm","nodeIndex":30,"parent":10,"attachedBody":-1,"shapeId":"type46","shapeType":"hknpCapsuleShape","position":[1.3204288,4.9587774,-2.5169015],"orientation":[-0.06835762,-0.019000048,-0.3934991,0.91658306],"aLocal":[-0.2790768,-2.7939677e-09,0.040917363],"bLocal":[3.037616,-2.7939677e-09,0.040917363],"aWorld":[1.1287549392568843,5.1651035287839955,-2.5011299716721522],"bWorld":[3.4159294219560215,2.781225198285202,-2.2071795544469826],"center":[2.272342180606453,3.9731643635345986,-2.3541547630595674],"radius":0.34051377,"axisLength":3.3166926081140877,"weakGroup":12288},{"index":14,"name":"Ragdoll_Neck2","ragBone":"Ragdoll_Neck2","masterBone":"Neck2","nodeIndex":75,"parent":11,"attachedBody":-1,"shapeId":"type49","shapeType":"hknpCapsuleShape","position":[1.032476e-05,3.399547,-3.259326],"orientation":[0.41995424,0.4199519,-0.5688926,0.56889373],"aLocal":[0.18635154,0.08872963,0.0594449],"bLocal":[0.18634957,-0.082713954,0.05944297],"aWorld":[0.08874045598438103,3.2878481041529493,-3.41989954420856],"bWorld":[-0.08270313288232821,3.2878506501966265,-3.4198988492773323],"center":[0.003018661551026411,3.287849377174788,-3.4198991967429464],"radius":0.36994955,"axisLength":0.17144358888702282,"weakGroup":1},{"index":15,"name":"Ragdoll_R_UpperArm","ragBone":"Ragdoll_R_UpperArm","masterBone":"R_UpperArm","nodeIndex":57,"parent":12,"attachedBody":-1,"shapeId":"type52","shapeType":"hknpCapsuleShape","position":[-1.360811,4.3015547,-2.49428],"orientation":[0.039300095,0.07887359,0.92409116,-0.37187356],"aLocal":[-0.0130006075,3.8929284e-07,0.04075071],"bLocal":[1.5953993,3.8929284e-07,0.04075071],"aWorld":[-1.350876630898113,4.317540475672913,-2.455869071684104],"bWorld":[-2.5094569935295064,3.2220743216002923,-2.2446930057054075],"center":[-1.9301668122138098,3.7698073986366025,-2.3502810386947557],"radius":0.3409465,"axisLength":1.6083997893048816,"weakGroup":3},{"index":16,"name":"Ragdoll_L_Forearm","ragBone":"Ragdoll_L_Forearm","masterBone":"L_Forearm","nodeIndex":31,"parent":13,"attachedBody":-1,"shapeId":"type55","shapeType":"hknpCapsuleShape","position":[3.5392704,2.6461189,-2.2317355],"orientation":[-0.035969097,0.055973824,-0.3977694,0.9150697],"aLocal":[-0.32298803,-0.005731389,-0.00036560197],"bLocal":[2.5545745,-0.005731389,-0.00036560197],"aWorld":[3.3163157753345924,2.8786354731604593,-2.207620741634067],"bWorld":[5.26526836247519,0.772259393692059,-2.420057049806842],"center":[4.290792068904891,1.8254474334262591,-2.3138388957204548],"radius":0.16573066,"axisLength":2.8775624337464474,"weakGroup":12288},{"index":17,"name":"Ragdoll_Head","ragBone":"Ragdoll_Head","masterBone":"Head","nodeIndex":76,"parent":14,"attachedBody":-1,"shapeId":"type58","shapeType":"hknpCapsuleShape","position":[-2.6378984e-08,3.1525543,-3.6992009],"orientation":[0.6590644,0.659064,-0.25619227,0.25619158],"aLocal":[-0.07521224,-0.0019615921,0.18393478],"bLocal":[0.39295456,-0.0019654748,0.16058809],"aWorld":[-0.0019618479362854854,2.972860795938876,-3.784048475314859],"bWorld":[-0.001965550406049069,3.3338843850534277,-4.0830252677529515],"center":[-0.001963699171167277,3.1533725904961516,-3.933536871533905],"radius":0.6132836,"axisLength":0.4687484979468534,"weakGroup":1},{"index":18,"name":"Ragdoll_R_Forearm","ragBone":"Ragdoll_R_Forearm","masterBone":"R_Forearm","nodeIndex":61,"parent":15,"attachedBody":-1,"shapeId":"type61","shapeType":"hknpCapsuleShape","position":[-2.6903481,3.0444427,-2.2519412],"orientation":[-0.067229904,0.03558533,0.9224798,-0.37847677],"aLocal":[-0.1485616,0.0057390803,-0.00036661857],"bLocal":[1.5824512,0.0057380195,-0.00036501075],"aWorld":[-2.5816554796638624,3.144804521130834,-2.237209390313009],"bWorld":[-3.8011040739052717,1.927800916756954,-2.4052892940520048],"center":[-3.191379776784567,2.5363027189438943,-2.321249342182507],"radius":0.16487014,"axisLength":1.7310122764143745,"weakGroup":3},{"index":19,"name":"Ragdoll_L_Hand","ragBone":"Ragdoll_L_Hand","masterBone":"L_Hand","nodeIndex":32,"parent":16,"attachedBody":-1,"shapeId":"type64","shapeType":"hknpCapsuleShape","position":[5.208011,0.8425871,-2.413631],"orientation":[0.58529973,-0.3227798,-0.337335,0.66290456],"aLocal":[0.5717796,-0.035463315,-0.09491336],"bLocal":[1.63124,-0.035463315,-0.09491336],"aWorld":[5.606152033435375,0.4207074091642161,-2.440075940235858],"bWorld":[6.203726472080003,-0.45344031334270984,-2.405049931760154],"center":[5.904939252757689,-0.016366452089246863,-2.422562935998006],"radius":0.52567726,"axisLength":1.0594603681852512,"weakGroup":12288},{"index":20,"name":"Ragdoll_R_Hand","ragBone":"Ragdoll_R_Hand","masterBone":"R_Hand","nodeIndex":62,"parent":18,"attachedBody":-1,"shapeId":"type67","shapeType":"hknpCapsuleShape","position":[-3.8056095,1.9314141,-2.4056597],"orientation":[0.36720645,-0.5561148,0.6357357,-0.3895329],"aLocal":[0.32425377,0.017792867,0.023244284],"bLocal":[0.35313198,0.017792298,0.023242317],"aWorld":[-3.9215475886110105,1.627212828692238,-2.4098236866174005],"bWorld":[-3.9338759888672437,1.601116525635193,-2.408851806871436],"center":[-3.927711788739127,1.6141646771637155,-2.409337746744418],"radius":0.4474229,"axisLength":0.028878210407912205,"weakGroup":3}];
+const AUTO_GROUPS = [
+  {
+    "name": "HKXPWV 组 1",
+    "terms": [
+      "Neck1",
+      "Neck2",
+      "Head"
+    ],
+    "notes": "自动从 c7020.hkxpwv 的 StructC 第二整数提取。组值 1。"
+  },
+  {
+    "name": "HKXPWV 组 2",
+    "terms": [
+      "Spine",
+      "Spine1",
+      "Spine2",
+      "L_Clavicle",
+      "R_Clavicle"
+    ],
+    "notes": "自动从 c7020.hkxpwv 的 StructC 第二整数提取。组值 2。"
+  },
+  {
+    "name": "HKXPWV 组 3",
+    "terms": [
+      "R_UpperArm",
+      "R_Forearm",
+      "R_Hand"
+    ],
+    "notes": "自动从 c7020.hkxpwv 的 StructC 第二整数提取。组值 3。"
+  },
+  {
+    "name": "HKXPWV 组 5",
+    "terms": [
+      "Pelvis"
+    ],
+    "notes": "自动从 c7020.hkxpwv 的 StructC 第二整数提取。组值 5。"
+  },
+  {
+    "name": "HKXPWV 组 6",
+    "terms": [
+      "R_Thigh",
+      "R_Calf",
+      "R_Foot"
+    ],
+    "notes": "自动从 c7020.hkxpwv 的 StructC 第二整数提取。组值 6。"
+  },
+  {
+    "name": "HKXPWV 组 7",
+    "terms": [
+      "L_Thigh",
+      "L_Calf",
+      "L_Foot"
+    ],
+    "notes": "自动从 c7020.hkxpwv 的 StructC 第二整数提取。组值 7。"
+  },
+  {
+    "name": "HKXPWV 组 12288",
+    "terms": [
+      "L_UpperArm",
+      "L_Forearm",
+      "L_Hand"
+    ],
+    "notes": "自动从 c7020.hkxpwv 的 StructC 第二整数提取。组值 12288。"
+  }
+];
+const ANALYSIS = {
+  "skeletons": [
+    {
+      "name": "Master",
+      "count": 143
+    },
+    {
+      "name": "Ragdoll_Pelvis",
+      "count": 21
+    }
+  ],
+  "ragdollBodyCount": 21,
+  "shapeTypes": {
+    "hknpCapsuleShape": 21
+  },
+  "mapperCount": 2,
+  "mapperMainToRagCount": 21,
+  "displaySource": "HKX body world position/orientation + hknpCapsuleShape a/b + convexRadius; Nodes.json only supplements node names/indexes."
+};
+const DEFAULT_CENTER = [1.1349252416063798, 2.355831607720643, -0.9828599491019021];
+
+/* ---------- UI 元素 ---------- */
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const presetEl = document.getElementById('preset');
+const zoomEl = document.getElementById('zoom');
+const segmentsEl = document.getElementById('segments');
+const capStepsEl = document.getElementById('capSteps');
+const pickRadiusEl = document.getElementById('pickRadius');
+const modelXEl = document.getElementById('modelX');
+const modelYEl = document.getElementById('modelY');
+const modelZEl = document.getElementById('modelZ');
+const filterInput = document.getElementById('filterInput');
+const multiSearchInput = document.getElementById('multiSearchInput');
+const multiSearchBtn = document.getElementById('multiSearchBtn');
+const clearSearchBtn = document.getElementById('clearSearchBtn');
+const groupJsonEl = document.getElementById('groupJson');
+const applyGroupsBtn = document.getElementById('applyGroupsBtn');
+const resetGroupsBtn = document.getElementById('resetGroupsBtn');
+const groupPanel = document.getElementById('groupPanel');
+const boneList = document.getElementById('boneList');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const clearBtn = document.getElementById('clearBtn');
+const centerSelBtn = document.getElementById('centerSelBtn');
+const fitSelBtn = document.getElementById('fitSelBtn');
+const fitBtn = document.getElementById('fitBtn');
+const resetBtn = document.getElementById('resetBtn');
+const showCapsulesEl = document.getElementById('showCapsules');
+const showLinksEl = document.getElementById('showLinks');
+const showCentersEl = document.getElementById('showCenters');
+const showGroundEl = document.getElementById('showGround');
+const showNamesEl = document.getElementById('showNames');
+const isolateSelectedEl = document.getElementById('isolateSelected');
+const dimOthersEl = document.getElementById('dimOthers');
+const selInfoEl = document.getElementById('selInfo');
+
+const stats = Array.from({length:7}, (_,i)=>document.getElementById('stat'+(i+1)));
+
+/* ---------- 状态 ---------- */
+const state = {
+  yaw: 0.85,
+  pitch: -0.28,
+  panX: 0,
+  panY: 0,
+  zoom: Number(zoomEl.value),
+  modelOffset: [0,0,0],
+  selection: new Set(),
+  anchorIndex: null,
+  lastPicked: null,
+  groups: JSON.parse(JSON.stringify(AUTO_GROUPS)),
+  dragging: null,
+  dragStart: null,
+  filter: '',
+};
+
+/* ---------- 基础数学 ---------- */
+function vAdd(a,b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+function vSub(a,b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+function vScale(a,s) { return [a[0]*s, a[1]*s, a[2]*s]; }
+function vDot(a,b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+function vCross(a,b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function vLen(a) { return Math.hypot(a[0], a[1], a[2]); }
+function vNorm(a) { const l=vLen(a)||1; return [a[0]/l, a[1]/l, a[2]/l]; }
+function lerp(a,b,t) { return a + (b-a)*t; }
+function clamp(v,a,b) { return Math.max(a, Math.min(b, v)); }
+
+function rotateView(p) {
+  const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+  const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+  // yaw around Y (up)
+  let x = p[0]*cy - p[2]*sy;
+  let z = p[0]*sy + p[2]*cy;
+  let y = p[1];
+  // pitch around X
+  const y2 = y*cp - z*sp;
+  const z2 = y*sp + z*cp;
+  return [x, y2, z2];
+}
+
+function worldToView(p) {
+  const q = [p[0] + state.modelOffset[0], p[1] + state.modelOffset[1], p[2] + state.modelOffset[2]];
+  return rotateView(q);
+}
+
+function viewWidth(){ return window.innerWidth; }
+function viewHeight(){ return window.innerHeight; }
+
+function projectView(v) {
+  const s = state.zoom;
+  return {
+    x: viewWidth()*0.5 + state.panX + v[0]*s,
+    y: viewHeight()*0.5 + state.panY - v[1]*s,
+    z: v[2],
+  };
+}
+
+function worldToScreen(p) {
+  return projectView(worldToView(p));
+}
+
+function screenRadius(r) {
+  return r * state.zoom;
+}
+
+function distPointToSegment2D(px,py,ax,ay,bx,by) {
+  const vx = bx-ax, vy = by-ay;
+  const wx = px-ax, wy = py-ay;
+  const vv = vx*vx + vy*vy;
+  let t = vv > 1e-9 ? (wx*vx + wy*vy) / vv : 0;
+  t = clamp(t, 0, 1);
+  const cx = ax + vx*t, cy = ay + vy*t;
+  return Math.hypot(px-cx, py-cy);
+}
+
+function normalizeName(name) {
+  if (!name) return '';
+  return name.replace(/^Ragdoll_/, '');
+}
+
+function aliasesForBody(b) {
+  return new Set([b.name, b.masterBone, b.ragBone, normalizeName(b.name), normalizeName(b.ragBone)].filter(Boolean));
+}
+
+/* ---------- 自动分析展示 ---------- */
+function updateAnalysisBox() {
+  const sk = ANALYSIS.skeletons.map(s => `${s.name} (${s.count})`).join(' / ');
+  const shapeText = Object.entries(ANALYSIS.shapeTypes).map(([k,v]) => `${k}×${v}`).join(', ');
+  stats[0].textContent = `识别到 skeleton：${sk}`;
+  stats[1].textContent = `Ragdoll body 数量：${ANALYSIS.ragdollBodyCount}`;
+  stats[2].textContent = `shape 主要类型：${shapeText}`;
+  stats[3].textContent = `Mapper 数量：${ANALYSIS.mapperCount}，主骨 -> ragdoll 的 simpleMappings：${ANALYSIS.mapperMainToRagCount}`;
+  stats[4].textContent = `精确位置：HKX bodyCinfos.position/orientation；精确大小：capsule 主轴长度 + convexRadius`;
+  stats[5].textContent = `Nodes.json 用途：核对主骨节点索引/名字/层级，不替代 HKX 的 capsule 几何`;
+  stats[6].textContent = `当前 groups：${state.groups.length} 组（默认来自 HKXPWV，可在左侧 JSON 文本框改）`;
+}
+
+/* ---------- 分组 ---------- */
+function matchTermsExact(terms) {
+  const found = [];
+  const missing = [];
+  for (const term of terms) {
+    const hit = BODIES.filter(b => aliasesForBody(b).has(term));
+    if (hit.length) found.push(...hit.map(b => b.index));
+    else missing.push(term);
+  }
+  const uniq = [...new Set(found)];
+  return {found: uniq, missing};
+}
+
+function renderGroups() {
+  groupPanel.innerHTML = '';
+  state.groups.forEach((g, idx) => {
+    const terms = Array.isArray(g.terms) ? g.terms : [];
+    const {found, missing} = matchTermsExact(terms);
+    const box = document.createElement('details');
+    box.className = 'groupBox';
+    const summary = document.createElement('summary');
+    summary.textContent = `${g.name}  ·  命中 ${found.length} / 未命中 ${missing.length}`;
+    box.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'groupBody';
+
+    const notes = document.createElement('div');
+    notes.className = 'groupTerms';
+    notes.textContent = (g.notes ? `说明：${g.notes}\n` : '') + `terms:\n${terms.join('\n')}`;
+    body.appendChild(notes);
+
+    const hits = document.createElement('div');
+    hits.className = 'groupHits';
+    const foundText = found.map(i => {
+      const b = BODIES[i];
+      return `${b.index}. ${b.masterBone || '-'}  ←  ${b.name}`;
+    }).join('\n') || '（无命中）';
+    const missingText = missing.length ? ('\n\n未匹配：\n' + missing.join('\n')) : '';
+    hits.textContent = `命中项：\n${foundText}${missingText}`;
+    body.appendChild(hits);
+
+    const btnWrap = document.createElement('div');
+    btnWrap.className = 'rowbtns2';
+    btnWrap.style.marginTop = '8px';
+
+    const selectBtn = document.createElement('button');
+    selectBtn.textContent = '选中本组';
+    selectBtn.onclick = () => {
+      state.selection = new Set(found);
+      state.anchorIndex = found.length ? found[found.length-1] : null;
+      syncListSelection();
+      updateSelInfo();
+      draw();
+    };
+    btnWrap.appendChild(selectBtn);
+
+    const addBtn = document.createElement('button');
+    addBtn.textContent = '追加到当前选择';
+    addBtn.onclick = () => {
+      found.forEach(i => state.selection.add(i));
+      if (found.length) state.anchorIndex = found[found.length-1];
+      syncListSelection();
+      updateSelInfo();
+      draw();
+    };
+    btnWrap.appendChild(addBtn);
+
+    body.appendChild(btnWrap);
+    box.appendChild(body);
+    groupPanel.appendChild(box);
+  });
+  updateAnalysisBox();
+}
+
+function applyGroupsFromText() {
+  try {
+    const parsed = JSON.parse(groupJsonEl.value);
+    if (!Array.isArray(parsed)) throw new Error('groups 必须是数组');
+    state.groups = parsed.map(g => ({
+      name: String(g.name || '未命名组'),
+      terms: Array.isArray(g.terms) ? g.terms.map(String) : [],
+      notes: g.notes ? String(g.notes) : '',
+    }));
+    renderGroups();
+  } catch (err) {
+    alert('groups JSON 解析失败：' + err.message);
+  }
+}
+
+/* ---------- 列表 ---------- */
+function filteredBodies() {
+  const q = state.filter.trim().toLowerCase();
+  if (!q) return BODIES;
+  return BODIES.filter(b => {
+    return [b.name, b.masterBone, b.ragBone, normalizeName(b.name), normalizeName(b.ragBone)]
+      .filter(Boolean)
+      .some(t => t.toLowerCase().includes(q));
+  });
+}
+
+function refreshList() {
+  const current = filteredBodies();
+  boneList.innerHTML = '';
+  current.forEach(b => {
+    const opt = document.createElement('option');
+    opt.value = String(b.index);
+    const group = b.weakGroup != null ? ` · 组${b.weakGroup}` : '';
+    const node = b.nodeIndex != null ? ` · Node#${b.nodeIndex}` : '';
+    opt.textContent = `${String(b.index).padStart(2,'0')} | ${b.masterBone || '-'}  ←  ${b.name}${group}${node}`;
+    opt.selected = state.selection.has(b.index);
+    boneList.appendChild(opt);
+  });
+}
+
+function syncListSelection() {
+  Array.from(boneList.options).forEach(opt => {
+    opt.selected = state.selection.has(Number(opt.value));
+  });
+}
+
+function updateSelInfo() {
+  if (!state.selection.size) {
+    selInfoEl.textContent = '当前未选中。';
+    return;
+  }
+  const ids = [...state.selection].sort((a,b)=>a-b);
+  const anchor = state.anchorIndex != null ? BODIES[state.anchorIndex] : BODIES[ids[ids.length-1]];
+  selInfoEl.textContent =
+    `已选 ${ids.length} 根；主选中：${anchor.masterBone || '-'} ← ${anchor.name}  ·  ` +
+    `shape=${anchor.shapeType}  · radius=${anchor.radius.toFixed(4)}  · axisLen=${anchor.axisLength.toFixed(4)}  · 精确源=bodyCinfo+capsule vertices  · 组=${anchor.weakGroup}`;
+}
+
+/* ---------- 视图适配 ---------- */
+function currentTargetBodies(selectedOnly=false) {
+  const arr = selectedOnly && state.selection.size ? [...state.selection].map(i => BODIES[i]) : BODIES;
+  return arr.length ? arr : BODIES;
+}
+
+function centerBodies(selectedOnly=false) {
+  const arr = currentTargetBodies(selectedOnly);
+  const pts = [];
+  arr.forEach(b => { pts.push(b.aWorld, b.bWorld, b.center); });
+  const c = [0,0,0];
+  pts.forEach(p => { c[0]+=p[0]; c[1]+=p[1]; c[2]+=p[2]; });
+  c[0]/=pts.length; c[1]/=pts.length; c[2]/=pts.length;
+  state.modelOffset = [-c[0], -c[1], -c[2]];
+  syncModelOffsetToUI();
+}
+
+function fitBodies(selectedOnly=false) {
+  centerBodies(selectedOnly);
+  const arr = currentTargetBodies(selectedOnly);
+  const points = [];
+  arr.forEach(b => { points.push(b.aWorld, b.bWorld, b.center); });
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  points.forEach(p => {
+    const s = worldToView(p);
+    minX = Math.min(minX, s[0]); maxX = Math.max(maxX, s[0]);
+    minY = Math.min(minY, s[1]); maxY = Math.max(maxY, s[1]);
+  });
+  const pad = 80;
+  const w = Math.max(0.001, maxX-minX);
+  const h = Math.max(0.001, maxY-minY);
+  const zx = (viewWidth() - pad*2) / w;
+  const zy = (viewHeight() - pad*2) / h;
+  state.zoom = Math.max(20, Math.min(320, Math.floor(Math.min(zx, zy))));
+  zoomEl.value = String(state.zoom);
+  state.panX = 0;
+  state.panY = 0;
+}
+
+function syncModelOffsetToUI() {
+  modelXEl.value = String(Math.round(state.modelOffset[0]*10));
+  modelYEl.value = String(Math.round(state.modelOffset[1]*10));
+  modelZEl.value = String(Math.round(state.modelOffset[2]*10));
+}
+
+function syncUIToModelOffset() {
+  state.modelOffset = [Number(modelXEl.value)/10, Number(modelYEl.value)/10, Number(modelZEl.value)/10];
+}
+
+/* ---------- 视角预设 ---------- */
+function applyPreset(name) {
+  if (name === 'front') { state.yaw = 0; state.pitch = 0.02; }
+  else if (name === 'side') { state.yaw = Math.PI/2; state.pitch = 0.02; }
+  else if (name === 'top') { state.yaw = 0; state.pitch = -Math.PI/2 + 0.01; }
+  else if (name === 'game2') { state.yaw = -0.92; state.pitch = -0.18; }
+  else { state.yaw = 0.85; state.pitch = -0.28; }
+  fitBodies(state.selection.size > 0);
+  draw();
+}
+
+/* ---------- 绘制 ---------- */
+function resize() {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  cv.width = Math.floor(innerWidth * dpr);
+  cv.height = Math.floor(innerHeight * dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  draw();
+}
+
+function getCapsuleBasis(a,b) {
+  const axis = vSub(b,a);
+  const len = vLen(axis);
+  const n = len > 1e-8 ? vScale(axis, 1/len) : [0,1,0];
+  const ref = Math.abs(vDot(n,[0,1,0])) > 0.92 ? [1,0,0] : [0,1,0];
+  const u = vNorm(vCross(n, ref));
+  const v = vNorm(vCross(n, u));
+  return {n,u,v,len};
+}
+
+function visibleBody(b) {
+  if (!state.selection.size) return true;
+  if (!isolateSelectedEl.checked) return true;
+  return state.selection.has(b.index);
+}
+
+function lineColor(b, selected) {
+  if (selected) return ['rgba(255,241,223,0.92)', 'rgba(255,211,158,0.92)'];
+  if (state.selection.size && dimOthersEl.checked) return ['rgba(255,154,77,0.22)', 'rgba(255,154,77,0.18)'];
+  return ['rgba(255,154,77,0.85)', 'rgba(255,154,77,0.26)'];
+}
+
+function addPolyline(segments, pts, color, width, depth) {
+  for (let i=0; i<pts.length-1; i++) {
+    const p0 = worldToScreen(pts[i]);
+    const p1 = worldToScreen(pts[i+1]);
+    segments.push({p0,p1,color,width,depth});
+  }
+}
+
+function addClosedPolyline(segments, pts, color, width, depth) {
+  if (!pts || pts.length < 2) return;
+  for (let i=0; i<pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const p0 = worldToScreen(a);
+    const p1 = worldToScreen(b);
+    segments.push({p0,p1,color,width,depth});
+  }
+}
+
+function collectDrawSegments() {
+  const segs = [];
+  const circleSegs = Number(segmentsEl.value);
+  const capSegs = Number(capStepsEl.value);
+  const meridians = 4;
+
+  if (showGroundEl.checked) {
+    const gridY = worldToView([0, Math.min(...BODIES.map(b => Math.min(b.aWorld[1], b.bWorld[1]))) + state.modelOffset[1], 0])[1];
+    const baseY = projectView([0, gridY, 0]).y;
+    const step = 60;
+    for (let x = -8; x <= 8; x++) {
+      segs.push({p0:{x:viewWidth()*0.5 + state.panX + x*step, y:baseY, z:9999}, p1:{x:viewWidth()*0.5 + state.panX + x*step, y:baseY+400, z:9999}, color:'rgba(255,255,255,0.04)', width:1, depth:9999});
+    }
+    for (let z = 0; z <= 10; z++) {
+      segs.push({p0:{x:viewWidth()*0.5 + state.panX - 8*step, y:baseY + z*32, z:9999}, p1:{x:viewWidth()*0.5 + state.panX + 8*step, y:baseY + z*32, z:9999}, color:'rgba(255,255,255,0.035)', width:1, depth:9999});
+    }
+  }
+
+  if (showLinksEl.checked) {
+    BODIES.forEach(b => {
+      if (!visibleBody(b)) return;
+      if (b.parent < 0 || b.parent >= BODIES.length) return;
+      const pb = BODIES[b.parent];
+      if (!visibleBody(pb) && isolateSelectedEl.checked) return;
+      const selected = state.selection.has(b.index) || state.selection.has(pb.index);
+      const c = lineColor(b, selected)[1];
+      const p0 = worldToScreen(b.center), p1 = worldToScreen(pb.center);
+      segs.push({p0, p1, color:c, width:selected?2.2:1.2, depth:(p0.z+p1.z)/2});
+    });
+  }
+
+  BODIES.forEach(b => {
+    if (!visibleBody(b)) return;
+    const selected = state.selection.has(b.index);
+    const [cMain, cDim] = lineColor(b, selected);
+    const depth = worldToView(b.center)[2];
+    if (showCapsulesEl.checked) {
+      const a = b.aWorld, c = b.bWorld, r = b.radius;
+      const basis = getCapsuleBasis(a,c);
+      const {n,u,v,len} = basis;
+      const meridians = Math.max(6, circleSegs);
+      const cylRings = Math.max(1, Math.min(10, Math.round(len > 1e-6 ? len / Math.max(r * 0.7, 0.08) : 1)));
+      const hemiLats = Math.max(2, Math.min(8, Math.round(capSegs * 0.75)));
+      const lineMain = selected ? 1.75 : 1.05;
+      const lineDim = selected ? 1.5 : 0.95;
+
+      // Cylinder cross-section rings
+      for (let k=0; k<=cylRings; k++) {
+        const tLen = cylRings === 0 ? 0 : (k / cylRings);
+        const center = vAdd(a, vScale(vSub(c, a), tLen));
+        const ring = [];
+        for (let i=0; i<circleSegs; i++) {
+          const ang = (i / circleSegs) * Math.PI * 2;
+          const radial = vAdd(vScale(u, Math.cos(ang)), vScale(v, Math.sin(ang)));
+          ring.push(vAdd(center, vScale(radial, r)));
+        }
+        addClosedPolyline(segs, ring, (k===0 || k===cylRings) ? cMain : cDim, lineDim, depth);
+      }
+
+      // Full meridian lines from one cap tip to the other cap tip
+      const cylSteps = Math.max(2, Math.min(10, Math.round(len > 1e-6 ? len / Math.max(r * 0.5, 0.06) : 2)));
+      for (let i=0; i<meridians; i++) {
+        const ang = (i / meridians) * Math.PI * 2;
+        const radial = vAdd(vScale(u, Math.cos(ang)), vScale(v, Math.sin(ang)));
+        const path = [];
+        for (let j=hemiLats; j>=0; j--) {
+          const t = (j / hemiLats) * (Math.PI / 2);
+          path.push(vAdd(a, vAdd(vScale(radial, r * Math.cos(t)), vScale(n, -r * Math.sin(t)))));
+        }
+        for (let j=1; j<cylSteps; j++) {
+          const t = j / cylSteps;
+          path.push(vAdd(vAdd(a, vScale(radial, r)), vScale(vSub(c, a), t)));
+        }
+        for (let j=0; j<=hemiLats; j++) {
+          const t = (j / hemiLats) * (Math.PI / 2);
+          path.push(vAdd(c, vAdd(vScale(radial, r * Math.cos(t)), vScale(n, r * Math.sin(t)))));
+        }
+        addPolyline(segs, path, cMain, lineMain, depth);
+      }
+
+      // Hemisphere latitude rings
+      for (let j=1; j<hemiLats; j++) {
+        const t = (j / hemiLats) * (Math.PI / 2);
+        const ringRadius = r * Math.cos(t);
+        const offset = r * Math.sin(t);
+        const ringA = [], ringB = [];
+        const centerA = vAdd(a, vScale(n, -offset));
+        const centerB = vAdd(c, vScale(n, offset));
+        for (let i=0; i<circleSegs; i++) {
+          const ang = (i / circleSegs) * Math.PI * 2;
+          const radial = vAdd(vScale(u, Math.cos(ang)), vScale(v, Math.sin(ang)));
+          ringA.push(vAdd(centerA, vScale(radial, ringRadius)));
+          ringB.push(vAdd(centerB, vScale(radial, ringRadius)));
+        }
+        addClosedPolyline(segs, ringA, cDim, lineDim, depth);
+        addClosedPolyline(segs, ringB, cDim, lineDim, depth);
+      }
+
+      // Axis line for debugging relative size / placement
+      const p0 = worldToScreen(a), p1 = worldToScreen(c);
+      segs.push({p0,p1,color:selected?'rgba(255,255,255,0.25)':'rgba(255,255,255,0.08)',width:selected?1.2:0.8,depth:(p0.z+p1.z)/2});
+    }
+
+    if (showCentersEl.checked) {
+      const s = worldToScreen(b.center);
+      segs.push({p0:{x:s.x-2.5,y:s.y,z:s.z}, p1:{x:s.x+2.5,y:s.y,z:s.z}, color:selected?'rgba(255,255,255,.95)':'rgba(255,255,255,.55)', width:selected?2.4:1.2, depth:s.z});
+      segs.push({p0:{x:s.x,y:s.y-2.5,z:s.z}, p1:{x:s.x,y:s.y+2.5,z:s.z}, color:selected?'rgba(255,255,255,.95)':'rgba(255,255,255,.55)', width:selected?2.4:1.2, depth:s.z});
+    }
+  });
+
+  segs.sort((a,b)=>a.depth-b.depth);
+  return segs;
+}
+
+function drawLabels() {
+  if (!showNamesEl.checked) return;
+  ctx.font = '12px system-ui, sans-serif';
+  BODIES.forEach(b => {
+    if (!visibleBody(b)) return;
+    if (!state.selection.has(b.index) && state.selection.size && dimOthersEl.checked) return;
+    const s = worldToScreen(b.center);
+    ctx.fillStyle = state.selection.has(b.index) ? 'rgba(255,255,255,.95)' : 'rgba(235,241,247,.72)';
+    ctx.fillText(`${b.masterBone || b.name}`, s.x + 6, s.y - 6);
+  });
+}
+
+function draw() {
+  state.zoom = Number(zoomEl.value);
+  syncUIToModelOffset();
+
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const segs = collectDrawSegments();
+  segs.forEach(seg => {
+    ctx.strokeStyle = seg.color;
+    ctx.lineWidth = seg.width;
+    ctx.beginPath();
+    ctx.moveTo(seg.p0.x, seg.p0.y);
+    ctx.lineTo(seg.p1.x, seg.p1.y);
+    ctx.stroke();
+  });
+  drawLabels();
+}
+
+/* ---------- 拾取 ---------- */
+function pickBodyAt(x,y) {
+  let best = null;
+  let bestScore = Infinity;
+  const bonus = Number(pickRadiusEl.value);
+  BODIES.forEach(b => {
+    if (!visibleBody(b)) return;
+    const a = worldToScreen(b.aWorld);
+    const c = worldToScreen(b.bWorld);
+    const r = screenRadius(b.radius);
+    const d = distPointToSegment2D(x,y,a.x,a.y,c.x,c.y) - r;
+    const score = d + Math.abs((a.z+c.z)*0.5)*0.01;
+    if (score <= bonus && score < bestScore) {
+      best = b.index;
+      bestScore = score;
+    }
+  });
+  return best;
+}
+
+/* ---------- 交互 ---------- */
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousedown', e => {
+  const rect = cv.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  state.dragging = (e.button === 2) ? 'pan' : 'rotate';
+  state.dragStart = {x,y, yaw:state.yaw, pitch:state.pitch, panX:state.panX, panY:state.panY};
+});
+window.addEventListener('mousemove', e => {
+  if (!state.dragging || !state.dragStart) return;
+  const rect = cv.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const dx = x - state.dragStart.x;
+  const dy = y - state.dragStart.y;
+  if (state.dragging === 'rotate') {
+    state.yaw = state.dragStart.yaw + dx * 0.01;
+    state.pitch = clamp(state.dragStart.pitch + dy * 0.01, -Math.PI/2+0.01, Math.PI/2-0.01);
+  } else {
+    state.panX = state.dragStart.panX + dx;
+    state.panY = state.dragStart.panY + dy;
+  }
+  draw();
+});
+window.addEventListener('mouseup', e => {
+  if (state.dragging && state.dragStart) {
+    const moved = Math.hypot((e.clientX - cv.getBoundingClientRect().left) - state.dragStart.x,
+                             (e.clientY - cv.getBoundingClientRect().top) - state.dragStart.y);
+    if (moved < 4 && e.button === 0) {
+      const rect = cv.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const hit = pickBodyAt(x,y);
+      if (hit != null) {
+        if (e.ctrlKey) {
+          if (state.selection.has(hit)) state.selection.delete(hit); else state.selection.add(hit);
+        } else if (e.shiftKey && state.anchorIndex != null) {
+          const a = Math.min(state.anchorIndex, hit), b = Math.max(state.anchorIndex, hit);
+          state.selection = new Set([...state.selection, ...Array.from({length:b-a+1}, (_,i)=>a+i)]);
+        } else {
+          state.selection = new Set([hit]);
+        }
+        state.anchorIndex = hit;
+        syncListSelection();
+        updateSelInfo();
+        draw();
+      }
+    }
+  }
+  state.dragging = null;
+  state.dragStart = null;
+});
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const z = clamp(Number(zoomEl.value) + (e.deltaY < 0 ? 8 : -8), Number(zoomEl.min), Number(zoomEl.max));
+  zoomEl.value = String(z);
+  draw();
+}, {passive:false});
+
+window.addEventListener('keydown', e => {
+  const step = e.shiftKey ? 0.5 : 0.2;
+  if (['w','a','s','d','q','e'].includes(e.key.toLowerCase())) e.preventDefault();
+  if (e.key.toLowerCase()==='a') state.modelOffset[0] -= step;
+  if (e.key.toLowerCase()==='d') state.modelOffset[0] += step;
+  if (e.key.toLowerCase()==='w') state.modelOffset[2] -= step;
+  if (e.key.toLowerCase()==='s') state.modelOffset[2] += step;
+  if (e.key.toLowerCase()==='q') state.modelOffset[1] -= step;
+  if (e.key.toLowerCase()==='e') state.modelOffset[1] += step;
+  syncModelOffsetToUI();
+  draw();
+});
+
+/* ---------- 事件绑定 ---------- */
+[presetEl, zoomEl, segmentsEl, capStepsEl, pickRadiusEl, modelXEl, modelYEl, modelZEl,
+ showCapsulesEl, showLinksEl, showCentersEl, showGroundEl, showNamesEl, isolateSelectedEl, dimOthersEl]
+.forEach(el => el.addEventListener('input', draw));
+presetEl.addEventListener('change', e => applyPreset(e.target.value));
+
+filterInput.addEventListener('input', () => {
+  state.filter = filterInput.value;
+  refreshList();
+});
+
+boneList.addEventListener('change', () => {
+  const selected = Array.from(boneList.options).filter(o => o.selected).map(o => Number(o.value));
+  state.selection = new Set(selected);
+  state.anchorIndex = selected.length ? selected[selected.length-1] : null;
+  updateSelInfo();
+  draw();
+});
+
+multiSearchBtn.addEventListener('click', () => {
+  const terms = multiSearchInput.value.split(/[\s,;，；]+/).map(s=>s.trim()).filter(Boolean);
+  const found = [];
+  terms.forEach(t => {
+    BODIES.forEach(b => { if (aliasesForBody(b).has(t)) found.push(b.index); });
+  });
+  state.selection = new Set(found);
+  state.anchorIndex = found.length ? found[found.length-1] : null;
+  syncListSelection();
+  updateSelInfo();
+  draw();
+});
+
+clearSearchBtn.addEventListener('click', () => {
+  multiSearchInput.value = '';
+});
+
+applyGroupsBtn.addEventListener('click', applyGroupsFromText);
+resetGroupsBtn.addEventListener('click', () => {
+  groupJsonEl.value = JSON.stringify(AUTO_GROUPS, null, 2);
+  state.groups = JSON.parse(JSON.stringify(AUTO_GROUPS));
+  renderGroups();
+});
+
+prevBtn.addEventListener('click', () => {
+  const arr = filteredBodies();
+  if (!arr.length) return;
+  let idx = state.anchorIndex != null ? arr.findIndex(b => b.index === state.anchorIndex) : 0;
+  idx = (idx <= 0) ? arr.length-1 : idx-1;
+  state.selection = new Set([arr[idx].index]);
+  state.anchorIndex = arr[idx].index;
+  refreshList(); syncListSelection(); updateSelInfo(); draw();
+});
+
+nextBtn.addEventListener('click', () => {
+  const arr = filteredBodies();
+  if (!arr.length) return;
+  let idx = state.anchorIndex != null ? arr.findIndex(b => b.index === state.anchorIndex) : -1;
+  idx = (idx >= arr.length-1) ? 0 : idx+1;
+  state.selection = new Set([arr[idx].index]);
+  state.anchorIndex = arr[idx].index;
+  refreshList(); syncListSelection(); updateSelInfo(); draw();
+});
+
+clearBtn.addEventListener('click', () => {
+  state.selection.clear();
+  state.anchorIndex = null;
+  syncListSelection();
+  updateSelInfo();
+  draw();
+});
+
+centerSelBtn.addEventListener('click', () => {
+  centerBodies(true);
+  draw();
+});
+
+fitSelBtn.addEventListener('click', () => {
+  fitBodies(true);
+  draw();
+});
+
+fitBtn.addEventListener('click', () => {
+  fitBodies(state.selection.size > 0);
+  draw();
+});
+
+resetBtn.addEventListener('click', () => {
+  state.selection.clear();
+  state.anchorIndex = null;
+  state.panX = 0;
+  state.panY = 0;
+  presetEl.value = 'game1';
+  applyPreset('game1');
+  state.modelOffset = [-DEFAULT_CENTER[0], -DEFAULT_CENTER[1], -DEFAULT_CENTER[2]];
+  syncModelOffsetToUI();
+  fitBodies(false);
+  refreshList();
+  updateSelInfo();
+  draw();
+});
+
+/* ---------- 初始化 ---------- */
+groupJsonEl.value = JSON.stringify(AUTO_GROUPS, null, 2);
+state.modelOffset = [-DEFAULT_CENTER[0], -DEFAULT_CENTER[1], -DEFAULT_CENTER[2]];
+syncModelOffsetToUI();
+renderGroups();
+refreshList();
+updateSelInfo();
+updateAnalysisBox();
+window.addEventListener('resize', resize);
+resize();
+fitBodies(false);
+draw();
+</script>
+</body>
+</html>
